@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Empathy Engine | Emotionally Expressive TTS</title>
+    <link rel="icon" type="image/png" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="background-blobs">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+
+    <main class="container">
+        <header>
+            <h1 class="glow-text">Empathy Engine</h1>
+            <p class="subtitle">Transform text into emotionally resonant speech</p>
+        </header>
+
+        <section class="glass-card">
+            <div class="voice-selector">
+                <label for="voiceSelect">Select Voice Profile</label>
+                <select id="voiceSelect">
+                    <option value="">Default System Voice</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <textarea id="textInput" placeholder="How are you feeling today? (e.g., 'I am so excited!' or 'It was a long, sad day.')" rows="4"></textarea>
+                <div class="char-count"><span id="count">0</span>/500</div>
+            </div>
+
+            <button id="synthesizeBtn" class="primary-btn">
+                <span class="btn-text">Synthesize Emotion</span>
+                <div class="loader" id="loader"></div>
+            </button>
+        </section>
+
+        <section id="resultArea" class="result-area hidden">
+            <div class="glass-card result-card">
+                <div class="emotion-badge" id="emotionBadge">
+                    <span id="emotionLabel">Neutral</span>
+                    <span class="intensity-bar"><span id="intensityFill"></span></span>
+                </div>
+                
+                <div class="audio-player">
+                    <audio id="audioElement" controls></audio>
+                </div>
+
+                <div class="actions">
+                    <a id="downloadBtn" href="#" download class="secondary-btn">Download Audio</a>
+                </div>
+
+                <div class="stats-grid" id="statsGrid">
+                    <!-- Stats will be populated by JS -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>© 2026 Empathy Engine | Human-Centric Speech Technology</p>
+    </footer>
+
+    <script>
+        const textInput = document.getElementById('textInput');
+        const voiceSelect = document.getElementById('voiceSelect');
+        const synthesizeBtn = document.getElementById('synthesizeBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const resultArea = document.getElementById('resultArea');
+        const countSpan = document.getElementById('count');
+        const loader = document.getElementById('loader');
+        const btnText = synthesizeBtn.querySelector('.btn-text');
+
+        // Fetch voices on load
+        async function loadVoices() {
+            try {
+                const res = await fetch('/voices');
+                const voices = await res.json();
+                voices.forEach(voice => {
+                    const opt = document.createElement('option');
+                    opt.value = voice.id;
+                    opt.textContent = voice.name;
+                    voiceSelect.appendChild(opt);
+                });
+            } catch (err) { console.error("Failed to load voices", err); }
+        }
+        loadVoices();
+
+        textInput.addEventListener('input', () => {
+            countSpan.textContent = textInput.value.length;
+        });
+
+        synthesizeBtn.addEventListener('click', async () => {
+            const text = textInput.value.trim();
+            if (!text) return alert("Please enter some text.");
+
+            // UI State: Loading
+            synthesizeBtn.disabled = true;
+            loader.style.display = 'block';
+            btnText.style.opacity = '0.5';
+
+            try {
+                const response = await fetch('/synthesize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        text,
+                        voice_id: voiceSelect.value || null
+                    })
+                });
+
+                if (!response.ok) throw new Error("Synthesis failed");
+
+                const data = await response.json();
+                displayResult(data);
+            } catch (err) {
+                alert("Error: " + err.message);
+            } finally {
+                synthesizeBtn.disabled = false;
+                loader.style.display = 'none';
+                btnText.style.opacity = '1';
+            }
+        });
+
+        function displayResult(data) {
+            resultArea.classList.remove('hidden');
+            resultArea.classList.add('fade-in');
+
+            const badge = document.getElementById('emotionBadge');
+            const label = document.getElementById('emotionLabel');
+            const fill = document.getElementById('intensityFill');
+            const audio = document.getElementById('audioElement');
+            const stats = document.getElementById('statsGrid');
+
+            label.textContent = data.emotion.toUpperCase();
+            fill.style.width = (data.intensity * 100) + '%';
+            
+            downloadBtn.href = data.audio_url;
+            downloadBtn.download = `empathy_${data.emotion}_${new Date().getTime()}.mp3`;
+
+            // Set dynamic color based on emotion
+            const colors = {
+                joy: '#ffcc33',
+                anger: '#ff4d4d',
+                sadness: '#4d94ff',
+                fear: '#9933ff',
+                neutral: '#cccccc',
+                surprise: '#33cc33',
+                disgust: '#8b4513'
+            };
+            badge.style.background = `rgba(${hexToRgb(colors[data.emotion] || '#fff')}, 0.2)`;
+            badge.style.borderColor = colors[data.emotion] || '#fff';
+            fill.style.backgroundColor = colors[data.emotion] || '#fff';
+
+            audio.src = data.audio_url + '?t=' + new Date().getTime();
+            audio.play();
+
+            // Stats
+            stats.innerHTML = Object.entries(data.all_scores)
+                .map(([emo, score]) => `
+                    <div class="stat-item">
+                        <span class="stat-name">${emo}</span>
+                        <div class="stat-bar"><div style="width: ${score * 100}%"></div></div>
+                    </div>
+                `).join('');
+        }
+
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? 
+                `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : '255, 255, 255';
+        }
+    </script>
+</body>
+</html>

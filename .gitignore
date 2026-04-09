@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# Project Specific
+empathy_engine/static/outputs/*.mp3
+empathy_engine/static/outputs/*.wav
+empathy_engine/static/outputs/*.png
+!empathy_engine/static/outputs/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
